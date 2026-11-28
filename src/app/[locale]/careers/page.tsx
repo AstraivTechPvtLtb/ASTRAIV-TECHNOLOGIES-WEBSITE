@@ -3,7 +3,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { Metadata } from 'next';
 import { routing } from '@/i18n/routing';
 import { notFound } from 'next/navigation';
-import { Navbar, Footer, CareersSection } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { CareersSection } from '@/views/sections/careers-section';
 import {
   getPublicCareersPageContent,
   getPublicJobCategories,

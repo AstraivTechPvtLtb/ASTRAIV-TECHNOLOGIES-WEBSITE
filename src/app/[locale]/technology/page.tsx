@@ -1,5 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
-import { Navbar, Footer, TechnologyView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { TechnologyView } from '@/views/sections/technology-view';
 import type { Metadata } from 'next';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 

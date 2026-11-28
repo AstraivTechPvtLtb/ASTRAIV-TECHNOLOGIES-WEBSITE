@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   output: process.env.BUILD_STANDALONE === 'true' ? 'standalone' : undefined,
   experimental: {
     agentUpgrade: 'security',
-    optimizePackageImports: ['lucide-react', '@base-ui/react', 'recharts'],
+    optimizePackageImports: ['lucide-react', '@base-ui/react', 'recharts', 'framer-motion'],
     serverActions: {
       bodySizeLimit: '15mb',
     },

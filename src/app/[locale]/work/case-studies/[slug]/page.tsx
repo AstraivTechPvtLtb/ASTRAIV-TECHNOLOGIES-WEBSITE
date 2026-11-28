@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation';
 import { ResilientImage } from '@/views/ui/resilient-image';
 import { routing } from '@/i18n/routing';
 import { Link } from '@/i18n/routing';
-import { Navbar, Footer } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
 import {
   getPublishedCaseStudyBySlug,
   getCaseStudyRelationalContext,

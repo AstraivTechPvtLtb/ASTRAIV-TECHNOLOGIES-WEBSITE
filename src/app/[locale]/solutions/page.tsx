@@ -1,6 +1,8 @@
 import { setRequestLocale } from 'next-intl/server';
 import type { Metadata } from 'next';
-import { Navbar, Footer, SolutionsView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { SolutionsView } from '@/views/sections/solutions-view';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 
 interface SolutionsPageProps {

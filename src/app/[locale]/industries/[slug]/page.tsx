@@ -2,7 +2,9 @@ import { setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { Metadata } from 'next';
 import Image from 'next/image';
-import { Navbar, Footer, RelatedCaseStudiesSection } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { RelatedCaseStudiesSection } from '@/views/sections/relationships';
 import {
   RelatedSolutionsSection,
   RelatedServicesSection,

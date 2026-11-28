@@ -112,7 +112,19 @@ export function CareersSection({
 
   const [jobsData, setJobsData] = useState<PaginatedJobsResult>(initialJobsData);
   const [isFetching, setIsFetching] = useState<boolean>(false);
-  const isFirstRender = useRef<boolean>(true);
+  const initialPageNum = isNaN(urlPage) || urlPage < 1 ? 1 : urlPage;
+  const hasInitialUrlFilters =
+    urlCategory !== 'all' ||
+    Boolean(urlQuery) ||
+    urlLocation !== 'all' ||
+    urlWorkMode !== 'all' ||
+    urlExperience !== 'all' ||
+    initialPageNum > 1;
+  const lastFetchedKeyRef = useRef<string>(
+    hasInitialUrlFilters
+      ? ''
+      : `${urlCategory}|${urlQuery}|${urlLocation}|${urlWorkMode}|${urlExperience}|${initialPageNum}`
+  );
 
   const [openDropdown, setOpenDropdown] = useState<'category' | 'location' | 'mode' | 'experience' | null>(null);
   const [dropdownSearch, setDropdownSearch] = useState('');
@@ -212,30 +224,15 @@ export function CareersSection({
     []
   );
 
-  // Trigger data fetch on filter changes; on initial mount only fetch if URL carries non-default query filters
+  // Fetch jobs only when filter state genuinely differs from the rendered snapshot (StrictMode-safe)
   useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      const hasUrlFilters =
-        selectedCategorySlug !== 'all' ||
-        Boolean(debouncedQuery) ||
-        selectedLocation !== 'all' ||
-        selectedWorkMode !== 'all' ||
-        selectedExperience !== 'all' ||
-        currentPage > 1;
-      if (!hasUrlFilters) {
-        return;
-      }
-      fetchJobs(
-        selectedCategorySlug,
-        debouncedQuery,
-        selectedLocation,
-        selectedWorkMode,
-        selectedExperience,
-        currentPage
-      );
+    const filterKey = `${selectedCategorySlug}|${debouncedQuery}|${selectedLocation}|${selectedWorkMode}|${selectedExperience}|${currentPage}`;
+    if (filterKey === lastFetchedKeyRef.current) {
       return;
     }
+    const isInitialHydratedUrlSync = lastFetchedKeyRef.current === '';
+    lastFetchedKeyRef.current = filterKey;
+
     fetchJobs(
       selectedCategorySlug,
       debouncedQuery,
@@ -244,14 +241,16 @@ export function CareersSection({
       selectedExperience,
       currentPage
     );
-    updateUrlState(
-      selectedCategorySlug,
-      debouncedQuery,
-      selectedLocation,
-      selectedWorkMode,
-      selectedExperience,
-      currentPage
-    );
+    if (!isInitialHydratedUrlSync) {
+      updateUrlState(
+        selectedCategorySlug,
+        debouncedQuery,
+        selectedLocation,
+        selectedWorkMode,
+        selectedExperience,
+        currentPage
+      );
+    }
   }, [
     selectedCategorySlug,
     debouncedQuery,

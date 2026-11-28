@@ -8,6 +8,9 @@ import { Skeleton } from '@/views/ui/skeleton';
 export default function RootLoading() {
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between" aria-busy="true">
+      {/* Persistent Navbar header shell placeholder to avoid flash during slow cold transitions */}
+      <div className="fixed top-0 left-0 w-full h-20 z-50 border-b border-border/40 bg-slate-100/55 dark:bg-[#080C14]/60 backdrop-blur-2xl" />
+
       {/* Structural layout skeleton aligned with global site grid */}
       <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 pb-16 md:pt-36 md:pb-24">
         {/* Breadcrumb line skeleton */}

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect } from 'react';
-import { Navbar, FooterView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { FooterView } from '@/views/layouts/footer';
 import { Button, buttonVariants } from '@/views/ui/button';
 import { RotateCcw, AlertTriangle, Home } from 'lucide-react';
 import { Link } from '@/i18n/routing';

@@ -3,7 +3,9 @@ import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
 import { routing } from '@/i18n/routing';
 import { notFound } from 'next/navigation';
-import { Navbar, Footer, CareersConfirmationView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { CareersConfirmationView } from '@/views/sections/careers-confirmation-view';
 import { Loader2 } from 'lucide-react';
 
 export const metadata: Metadata = {

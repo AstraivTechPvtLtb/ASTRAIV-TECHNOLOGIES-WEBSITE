@@ -1,6 +1,8 @@
 import { setRequestLocale } from 'next-intl/server';
 import type { Metadata } from 'next';
-import { Navbar, Footer, IndustriesView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { IndustriesView } from '@/views/sections/industries-view';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 
 interface IndustriesPageProps {

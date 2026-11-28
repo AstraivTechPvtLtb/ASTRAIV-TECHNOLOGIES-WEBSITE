@@ -456,8 +456,15 @@ export function Navbar() {
                   href={item.href}
                   onClick={(e) => {
                     if (item.hasDropdown) {
-                      // On touch/hybrid devices, first tap opens the dropdown instead of navigating away
-                      if (activeDropdown !== item.id) {
+                      const isTouchInteraction =
+                        (typeof PointerEvent !== 'undefined' &&
+                          e.nativeEvent instanceof PointerEvent &&
+                          e.nativeEvent.pointerType === 'touch') ||
+                        (typeof window !== 'undefined' &&
+                          window.matchMedia('(hover: none)').matches);
+
+                      if (isTouchInteraction && activeDropdown !== item.id) {
+                        // On touch devices, first tap opens the dropdown instead of navigating away
                         e.preventDefault();
                         setActiveDropdown(item.id);
                       } else {

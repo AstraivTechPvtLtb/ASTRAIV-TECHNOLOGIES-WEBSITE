@@ -1,6 +1,8 @@
 import { setRequestLocale } from 'next-intl/server';
 import type { Metadata } from 'next';
-import { Navbar, Footer, CaseStudiesDirectory } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { CaseStudiesDirectory } from '@/views/sections/case-studies-directory';
 import { getPublicCaseStudies } from '@/controllers/portfolio.controller';
 import { Layers } from 'lucide-react';
 import { Link } from '@/i18n/routing';

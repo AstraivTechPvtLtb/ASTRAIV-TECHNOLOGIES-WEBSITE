@@ -1,7 +1,9 @@
 import { setRequestLocale } from 'next-intl/server';
 import { getBlogPosts } from '@/controllers/blog.controller';
 import { getAllInsightCategories } from '@/lib/insights-data';
-import { Navbar, Footer, InsightsView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { InsightsView } from '@/views/sections/insights-view';
 import { routing } from '@/i18n/routing';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';

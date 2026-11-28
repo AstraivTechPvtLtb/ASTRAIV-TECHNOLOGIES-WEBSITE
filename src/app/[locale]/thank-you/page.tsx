@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
-import { Navbar, Footer } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
 import { ThankYouView } from '@/views/sections/start-project/thank-you-view';
 import { Loader2 } from 'lucide-react';
 import { createPageMetadata } from '@/lib/seo';

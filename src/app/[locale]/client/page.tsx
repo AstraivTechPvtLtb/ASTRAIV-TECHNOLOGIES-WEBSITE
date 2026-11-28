@@ -3,7 +3,9 @@ import { notFound, redirect } from 'next/navigation';
 import { Metadata } from 'next';
 import { routing } from '@/i18n/routing';
 import { Link } from '@/i18n/routing';
-import { Navbar, Footer, AgileTrackerView } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { AgileTrackerView } from '@/views/portal/agile-tracker-view';
 import { getCurrentUserSession } from '@/controllers';
 import { ROUTES, PORTAL_ROUTES, getLocalizedPath } from '@/routes';
 import {

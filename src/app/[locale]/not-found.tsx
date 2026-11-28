@@ -1,5 +1,6 @@
 import { Link } from '@/i18n/routing';
-import { Navbar, Footer } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
 import { ROUTES } from '@/routes';
 import { Compass, Home, Layers, Sparkles } from 'lucide-react';
 import { buttonVariants } from '@/views/ui/button';

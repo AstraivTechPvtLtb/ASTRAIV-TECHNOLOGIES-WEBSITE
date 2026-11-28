@@ -4,7 +4,10 @@ import {
   getArticleFunnelRelationships,
   type ArticleFunnelRelationships,
 } from '@/lib/insights-data';
-import { Navbar, Footer, ArticleFunnelSection, ArticleSchema } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { ArticleFunnelSection } from '@/views/sections/article-funnel-section';
+import { ArticleSchema } from '@/views/sections/article-schema';
 import { routing } from '@/i18n/routing';
 import { notFound } from 'next/navigation';
 import Image from 'next/image';

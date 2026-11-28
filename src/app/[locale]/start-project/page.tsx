@@ -1,7 +1,8 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
-import { Navbar, Footer } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
 import { StartProjectWizard } from '@/views/sections/start-project/start-project-wizard';
 import { StartProjectSkeleton } from './loading';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';

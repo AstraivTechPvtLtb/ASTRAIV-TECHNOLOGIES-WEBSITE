@@ -1,57 +1,86 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
-import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 
 /**
  * RouteProgressBar provides immediate top-line feedback for route transitions
- * without blocking UI or causing layout shifts.
+ * and lightweight on-hover prefetching for internal navigation links without
+ * blocking UI, causing layout shifts, or prefetching unhovered links.
  */
 export function RouteProgressBar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [isNavigating, setIsNavigating] = useState(false);
-  const [, startTransition] = useTransition();
+  const prefetchedRef = useRef<Set<string>>(new Set());
 
   // Reset navigation indicator whenever path changes
   useEffect(() => {
     setIsNavigating(false);
   }, [pathname]);
 
+  // Safety fallback: clear progress bar if a transition is aborted or stays on the same route
   useEffect(() => {
-    // Intercept clicks on internal links to provide instantaneous perceived feedback
-    const handleLinkClick = (e: MouseEvent) => {
-      const target = (e.target as HTMLElement)?.closest('a');
-      if (!target) return;
+    if (!isNavigating) return;
+    const timeout = setTimeout(() => setIsNavigating(false), 6000);
+    return () => clearTimeout(timeout);
+  }, [isNavigating]);
 
-      const href = target.getAttribute('href');
-      if (!href) return;
-
-      // Ignore external links, mailto, tel, anchor hashes, downloads, and new tabs
+  useEffect(() => {
+    const isInternalNavHref = (anchor: HTMLAnchorElement, href: string | null) => {
+      if (!href) return false;
       if (
         href.startsWith('http') ||
         href.startsWith('mailto:') ||
         href.startsWith('tel:') ||
         href.startsWith('#') ||
-        target.getAttribute('target') === '_blank' ||
-        target.hasAttribute('download')
+        anchor.getAttribute('target') === '_blank' ||
+        anchor.hasAttribute('download')
       ) {
+        return false;
+      }
+      return true;
+    };
+
+    // Prefetch a single internal route only when user intends to interact with it (hover / focus)
+    const handlePointerPrefetch = (e: Event) => {
+      const target = (e.target as HTMLElement | null)?.closest('a');
+      if (!target) return;
+      const href = target.getAttribute('href');
+      if (!isInternalNavHref(target, href) || !href) return;
+      if (href === window.location.pathname + window.location.search) return;
+      if (prefetchedRef.current.has(href)) return;
+
+      prefetchedRef.current.add(href);
+      router.prefetch(href);
+    };
+
+    // Show immediate navigation progress feedback on internal link clicks
+    const handleLinkClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
         return;
       }
+      const target = (e.target as HTMLElement | null)?.closest('a');
+      if (!target) return;
 
-      // If navigating to the same URL, don't trigger indicator
+      const href = target.getAttribute('href');
+      if (!isInternalNavHref(target, href) || !href) return;
+
       const currentUrl = window.location.pathname + window.location.search;
-      if (href === currentUrl) return;
+      if (href === currentUrl || href.split('#')[0] === window.location.pathname) return;
 
-      startTransition(() => {
-        setIsNavigating(true);
-      });
+      setIsNavigating(true);
     };
 
-    document.addEventListener('click', handleLinkClick, { capture: true });
+    document.addEventListener('pointerover', handlePointerPrefetch, { passive: true });
+    document.addEventListener('focusin', handlePointerPrefetch, { passive: true });
+    document.addEventListener('click', handleLinkClick);
     return () => {
-      document.removeEventListener('click', handleLinkClick, { capture: true });
+      document.removeEventListener('pointerover', handlePointerPrefetch);
+      document.removeEventListener('focusin', handlePointerPrefetch);
+      document.removeEventListener('click', handleLinkClick);
     };
-  }, []);
+  }, [router]);
 
   if (!isNavigating) return null;
 

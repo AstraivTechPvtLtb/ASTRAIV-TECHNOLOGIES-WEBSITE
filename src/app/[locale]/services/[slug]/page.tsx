@@ -1,6 +1,7 @@
 import { setRequestLocale } from 'next-intl/server';
 import Image from 'next/image';
-import { Navbar, Footer } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
 import { routing } from '@/i18n/routing';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { Link } from '@/i18n/routing';

@@ -1,6 +1,8 @@
 import { Metadata } from 'next';
 import { setRequestLocale } from 'next-intl/server';
-import { Navbar, Footer, ContactSection } from '@/views';
+import { Navbar } from '@/views/layouts/navbar';
+import { Footer } from '@/views/layouts/footer';
+import { ContactSection } from '@/views/sections/contact-section';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 import {
   getPublicJobCategories,
