@@ -7,7 +7,11 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export const revalidate = 300;
 
 interface InsightsPageProps {
   params: Promise<{ locale: string }>;

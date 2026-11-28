@@ -32,7 +32,7 @@ import {
 import { createPageMetadata } from '@/lib/seo';
 import { sanitizeHtml } from '@/lib/sanitize-html';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 interface InsightDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;

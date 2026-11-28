@@ -1,7 +1,11 @@
 import { permanentRedirect, notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
 
-export const dynamic = 'force-dynamic';
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export const revalidate = 86400;
 
 interface BlogPageProps {
   params: Promise<{ locale: string }>;

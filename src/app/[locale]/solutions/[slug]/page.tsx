@@ -21,7 +21,7 @@ import {
 } from '@/views/sections/relationships';
 import { BreadcrumbSchema, getServiceJsonLd, createPageMetadata } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 interface SolutionDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;

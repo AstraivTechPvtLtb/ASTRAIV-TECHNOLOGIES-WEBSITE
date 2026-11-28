@@ -1,7 +1,7 @@
 import { permanentRedirect, notFound } from 'next/navigation';
 import { routing } from '@/i18n/routing';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 86400;
 
 interface BlogDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;

@@ -5,8 +5,10 @@
  * @description [CONTROLLER] Business logic for retrieving public footer configuration, contact details, and social media channels.
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
-import { isSupabaseConfigured, createClient as createSupabaseClient } from '@/lib/supabase/server';
+import { safeCache } from '@/lib/cache';
+import { isSupabaseConfigured, createPublicSupabaseClient } from '@/lib/supabase/server';
 
 export interface PublicSocialLink {
   id: string;
@@ -60,21 +62,23 @@ const DEFAULT_FOOTER_DATA: PublicFooterData = {
 
 /**
  * Retrieves public footer configuration and active social media links for the client website.
+ * Queries primary PostgreSQL first, falls back to cookie-less Supabase REST only on DB failure,
+ * and caches across requests so root layout Footer never opts public pages out of ISR/SSG.
  */
-export async function getPublicFooterData(): Promise<PublicFooterData> {
+async function fetchPublicFooterData(): Promise<PublicFooterData> {
   try {
-    if (!isSupabaseConfigured()) {
-      try {
-        const [settingsRecord, socialRecords] = await Promise.all([
-          db.footerSetting ? db.footerSetting.findFirst() : Promise.resolve(null),
-          db.socialLink
-            ? db.socialLink.findMany({
-                where: { active: true },
-                orderBy: { orderIndex: 'asc' },
-              })
-            : Promise.resolve([]),
-        ]);
+    try {
+      const [settingsRecord, socialRecords] = await Promise.all([
+        db.footerSetting ? db.footerSetting.findFirst() : Promise.resolve(null),
+        db.socialLink
+          ? db.socialLink.findMany({
+              where: { active: true },
+              orderBy: { orderIndex: 'asc' },
+            })
+          : Promise.resolve([]),
+      ]);
 
+      if (settingsRecord || socialRecords.length > 0) {
         const phone = settingsRecord?.phone || DEFAULT_FOOTER_DATA.phone;
         const email = settingsRecord?.email || DEFAULT_FOOTER_DATA.email;
         const address = settingsRecord?.address || DEFAULT_FOOTER_DATA.address;
@@ -104,49 +108,63 @@ export async function getPublicFooterData(): Promise<PublicFooterData> {
           copyrightText,
           socials,
         };
-      } catch (dbErr) {
-        console.warn('[Public Footer DB Fallback]:', dbErr);
-        return DEFAULT_FOOTER_DATA;
+      }
+    } catch (dbErr) {
+      if (process.env.DEBUG_PRISMA) {
+        console.warn('[Public Footer DB Notice - Falling back]:', dbErr);
       }
     }
 
-    const supabase = await createSupabaseClient();
-    const [settingsRes, socialsRes] = await Promise.all([
-      supabase.from('footer_settings').select('*').limit(1).maybeSingle(),
-      supabase.from('social_links').select('*').eq('active', true).order('order_index', { ascending: true }),
-    ]);
+    if (isSupabaseConfigured()) {
+      const supabase = createPublicSupabaseClient();
+      const [settingsRes, socialsRes] = await Promise.all([
+        supabase.from('footer_settings').select('*').limit(1).maybeSingle(),
+        supabase.from('social_links').select('*').eq('active', true).order('order_index', { ascending: true }),
+      ]);
 
-    const settings = settingsRes.data;
-    const phone = settings?.phone || DEFAULT_FOOTER_DATA.phone;
-    const email = settings?.email || DEFAULT_FOOTER_DATA.email;
-    const address = settings?.address || DEFAULT_FOOTER_DATA.address;
-    const mapUrl = settings?.map_url || `https://maps.google.com/?q=${encodeURIComponent(address)}`;
-    const brandTagline = settings?.brand_tagline || DEFAULT_FOOTER_DATA.brandTagline;
-    const copyrightText = settings?.copyright_text || DEFAULT_FOOTER_DATA.copyrightText;
+      if (!settingsRes.error && !socialsRes.error && (settingsRes.data || (socialsRes.data && socialsRes.data.length > 0))) {
+        const settings = settingsRes.data;
+        const phone = settings?.phone || DEFAULT_FOOTER_DATA.phone;
+        const email = settings?.email || DEFAULT_FOOTER_DATA.email;
+        const address = settings?.address || DEFAULT_FOOTER_DATA.address;
+        const mapUrl = settings?.map_url || `https://maps.google.com/?q=${encodeURIComponent(address)}`;
+        const brandTagline = settings?.brand_tagline || DEFAULT_FOOTER_DATA.brandTagline;
+        const copyrightText = settings?.copyright_text || DEFAULT_FOOTER_DATA.copyrightText;
 
-    const socialsData = socialsRes.data;
-    const socials: PublicSocialLink[] =
-      socialsData && socialsData.length > 0
-        ? socialsData.map((s) => ({
-            id: s.id,
-            platform: s.platform,
-            name: s.name,
-            url: s.url,
-            icon: s.icon || s.platform,
-          }))
-        : DEFAULT_FOOTER_DATA.socials;
+        const socialsData = socialsRes.data;
+        const socials: PublicSocialLink[] =
+          socialsData && socialsData.length > 0
+            ? socialsData.map((s) => ({
+                id: s.id,
+                platform: s.platform,
+                name: s.name,
+                url: s.url,
+                icon: s.icon || s.platform,
+              }))
+            : DEFAULT_FOOTER_DATA.socials;
 
-    return {
-      phone,
-      email,
-      address,
-      mapUrl,
-      brandTagline,
-      copyrightText,
-      socials,
-    };
+        return {
+          phone,
+          email,
+          address,
+          mapUrl,
+          brandTagline,
+          copyrightText,
+          socials,
+        };
+      }
+    }
+
+    return DEFAULT_FOOTER_DATA;
   } catch (error) {
     console.error('[Get Public Footer Data Error]:', error);
     return DEFAULT_FOOTER_DATA;
   }
 }
+
+export const getPublicFooterData = cache(
+  safeCache(fetchPublicFooterData, ['public-footer-data'], {
+    revalidate: 300,
+    tags: ['footer-settings'],
+  })
+);

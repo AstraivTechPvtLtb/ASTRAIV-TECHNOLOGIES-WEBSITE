@@ -493,6 +493,7 @@ function LiveTypewriterPanel({
   const [isDone, setIsDone] = useState(false);
   const [started, setStarted] = useState(initialDelay === 0);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+  const [isTabVisible, setIsTabVisible] = useState(true);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -524,9 +525,9 @@ function LiveTypewriterPanel({
     }
   }, [activeSnippetIndex, snippet, onSnippetChange]);
 
-  // Main indestructible typing loop
+  // Main indestructible typing loop (throttled and paused when tab is hidden to preserve main thread FPS)
   useEffect(() => {
-    if (prefersReducedMotion) return;
+    if (prefersReducedMotion || !isTabVisible) return;
     if (!started || !snippet) return;
 
     // 1. Completion state: hold success message then advance snippet
@@ -546,15 +547,15 @@ function LiveTypewriterPanel({
       return;
     }
 
-    // 3. Typing characters within current line
+    // 3. Typing characters within current line (batch 2-4 chars per ~95ms tick to cut React state updates by ~70%)
     if (charIndex < lineFullText.length) {
       const charsLeft = lineFullText.length - charIndex;
-      const step = charsLeft > 2 && Math.random() > 0.4 ? 2 : 1;
-      const jitter = typingSpeed + (Math.random() * 14 - 7);
-      
+      const step = Math.min(charsLeft, Math.max(2, Math.round(90 / Math.max(24, typingSpeed))));
+      const interval = Math.max(85, typingSpeed * 2.4);
+
       const timer = setTimeout(() => {
         setCharIndex((prev) => Math.min(prev + step, lineFullText.length));
-      }, Math.max(16, jitter));
+      }, interval);
       return () => clearTimeout(timer);
     } else {
       // 4. Line finished: pause briefly before advancing to next line
@@ -576,16 +577,15 @@ function LiveTypewriterPanel({
     typingSpeed,
     snippets.length,
     prefersReducedMotion,
+    isTabVisible,
   ]);
 
-  // Tab visibility listener: guarantees instant resumption if tab is switched
+  // Tab visibility listener: pauses typing loop in background tabs and resumes on foreground
   useEffect(() => {
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        // Trigger a safe non-destructive re-eval
-        setCharIndex((c) => c);
-      }
+      setIsTabVisible(document.visibilityState === 'visible');
     };
+    handleVisibility();
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);

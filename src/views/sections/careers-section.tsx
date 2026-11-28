@@ -212,10 +212,28 @@ export function CareersSection({
     []
   );
 
-  // Trigger data fetch on filter changes (skip first render since server already provided initialJobsData)
+  // Trigger data fetch on filter changes; on initial mount only fetch if URL carries non-default query filters
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
+      const hasUrlFilters =
+        selectedCategorySlug !== 'all' ||
+        Boolean(debouncedQuery) ||
+        selectedLocation !== 'all' ||
+        selectedWorkMode !== 'all' ||
+        selectedExperience !== 'all' ||
+        currentPage > 1;
+      if (!hasUrlFilters) {
+        return;
+      }
+      fetchJobs(
+        selectedCategorySlug,
+        debouncedQuery,
+        selectedLocation,
+        selectedWorkMode,
+        selectedExperience,
+        currentPage
+      );
       return;
     }
     fetchJobs(

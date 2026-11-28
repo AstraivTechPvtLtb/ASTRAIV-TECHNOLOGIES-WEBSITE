@@ -5,9 +5,10 @@
  * @description [CONTROLLER] Business logic for fetching publicly visible reviews, testimonials, and showcases for the client website.
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
 import { safeCache } from '@/lib/cache';
-import { isSupabaseConfigured, createClient as createSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured, createPublicSupabaseClient } from '@/lib/supabase/server';
 import {
   PublicJobOpening,
   DEFAULT_JOB_OPENINGS,
@@ -301,6 +302,7 @@ async function fetchApprovedTestimonials(
 ): Promise<Testimonial[]> {
   const { featuredOnly = false, projectId, serviceId, industryId, limit } = options;
 
+  let prismaSucceeded = false;
   try {
     // 1. Primary PostgreSQL lookup via Prisma ORM
     if (!reviewsPrismaDisabled) {
@@ -329,6 +331,7 @@ async function fetchApprovedTestimonials(
           orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
           take: limit,
         });
+        prismaSucceeded = true;
 
         if (approvedReviews && approvedReviews.length > 0) {
           return approvedReviews.map((r) =>
@@ -364,9 +367,9 @@ async function fetchApprovedTestimonials(
       }
     }
 
-    // 2. Supabase Cloud Fallback
-    if (!reviewsSupabaseDisabled && isSupabaseConfigured()) {
-      const supabase = await createSupabaseClient();
+    // 2. Supabase Cloud Fallback (only if Prisma query failed or schema mismatched)
+    if (!prismaSucceeded && !reviewsSupabaseDisabled && isSupabaseConfigured()) {
+      const supabase = createPublicSupabaseClient();
       let query = supabase
         .from('reviews')
         .select('*')
@@ -670,6 +673,15 @@ export async function getPublicCareersPageContent(): Promise<{
   content: PublicCareersPageContent;
   sharedDefaults: PublicSharedCareersDefaults;
 }> {
+  return getCachedPublicCareersPageContent();
+}
+
+const getCachedPublicCareersPageContent = cache(
+  safeCache(
+    async (): Promise<{
+      content: PublicCareersPageContent;
+      sharedDefaults: PublicSharedCareersDefaults;
+    }> => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const page = await (db as any).pageContent.findUnique({
@@ -949,12 +961,22 @@ export async function getPublicCareersPageContent(): Promise<{
     content: DEFAULT_PUBLIC_CAREERS_CONTENT,
     sharedDefaults: DEFAULT_PUBLIC_SHARED_CAREERS_DEFAULTS,
   };
-}
+},
+    ['public-careers-page-content'],
+    { revalidate: 300, tags: ['careers', 'page-content'] }
+  )
+);
 
 /**
  * Retrieves public canonical role categories with real active opening counts.
  */
 export async function getPublicJobCategories(): Promise<JobCategory[]> {
+  return getCachedPublicJobCategories();
+}
+
+const getCachedPublicJobCategories = cache(
+  safeCache(
+    async (): Promise<JobCategory[]> => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const categoryModel = (db as any).jobCategory;
@@ -1022,7 +1044,11 @@ export async function getPublicJobCategories(): Promise<JobCategory[]> {
       { id: 'cat-cloud', name: 'Cloud Ops', slug: 'cloud-ops', orderIndex: 3, active: true, openingCount: 1 },
     ];
   }
-}
+},
+    ['public-job-categories'],
+    { revalidate: 300, tags: ['careers'] }
+  )
+);
 
 /**
  * Server-side filtered and paginated job openings (max 5 per page).
@@ -1449,126 +1475,150 @@ export async function getPublicJobBySlug(slug: string): Promise<PublicJobOpening
  * Retrieves public active engagement models.
  */
 export async function getPublicPricingPlans(): Promise<PublicPricingPlan[]> {
-  try {
-    const plans = await db.pricingPlan.findMany({
-      where: { active: true },
-      orderBy: { orderIndex: 'asc' },
-    });
-
-    if (plans && plans.length > 0) {
-      return plans.map((p) => ({
-        id: p.id,
-        name: p.name,
-        slug: p.slug,
-        description: p.description,
-        badge: p.badge,
-        isPopular: p.isPopular,
-        features: p.features,
-        buttonText: p.buttonText || 'Request a Quote',
-        buttonUrl: p.buttonUrl || '/start-project?source_page=/pricing',
-        active: p.active,
-        orderIndex: p.orderIndex,
-      }));
-    }
-  } catch (prismaErr) {
-    console.warn('[Client Public Pricing Notice - Falling back]:', (prismaErr as Error)?.message || prismaErr);
-  }
-
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await createSupabaseClient();
-      const { data, error } = await supabase
-        .from('pricing_plans')
-        .select('*')
-        .eq('active', true)
-        .order('order_index', { ascending: true });
-
-      if (!error && data && data.length > 0) {
-        return data.map((p) => ({
-          id: p.id,
-          name: p.name,
-          slug: p.slug,
-          description: p.description || '',
-          badge: p.badge || null,
-          isPopular: p.is_popular === true,
-          features: p.features || [],
-          buttonText: p.button_text || 'Request a Quote',
-          buttonUrl: p.button_url || '/start-project?source_page=/pricing',
-          active: p.active !== false,
-          orderIndex: p.order_index ?? 0,
-        }));
-      }
-    } catch (supaErr) {
-      console.warn('[Client Supabase Pricing Error]:', supaErr);
-    }
-  }
-
-  return DEFAULT_PRICING_PLANS;
+  return getCachedPublicPricingPlans();
 }
+
+const getCachedPublicPricingPlans = cache(
+  safeCache(
+    async (): Promise<PublicPricingPlan[]> => {
+      let prismaSucceeded = false;
+      try {
+        const plans = await db.pricingPlan.findMany({
+          where: { active: true },
+          orderBy: { orderIndex: 'asc' },
+        });
+        prismaSucceeded = true;
+
+        if (plans && plans.length > 0) {
+          return plans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            slug: p.slug,
+            description: p.description,
+            badge: p.badge,
+            isPopular: p.isPopular,
+            features: p.features,
+            buttonText: p.buttonText || 'Request a Quote',
+            buttonUrl: p.buttonUrl || '/start-project?source_page=/pricing',
+            active: p.active,
+            orderIndex: p.orderIndex,
+          }));
+        }
+      } catch (prismaErr) {
+        console.warn('[Client Public Pricing Notice - Falling back]:', (prismaErr as Error)?.message || prismaErr);
+      }
+
+      if (!prismaSucceeded && isSupabaseConfigured()) {
+        try {
+          const supabase = createPublicSupabaseClient();
+          const { data, error } = await supabase
+            .from('pricing_plans')
+            .select('*')
+            .eq('active', true)
+            .order('order_index', { ascending: true });
+
+          if (!error && data && data.length > 0) {
+            return data.map((p) => ({
+              id: p.id,
+              name: p.name,
+              slug: p.slug,
+              description: p.description || '',
+              badge: p.badge || null,
+              isPopular: p.is_popular === true,
+              features: p.features || [],
+              buttonText: p.button_text || 'Request a Quote',
+              buttonUrl: p.button_url || '/start-project?source_page=/pricing',
+              active: p.active !== false,
+              orderIndex: p.order_index ?? 0,
+            }));
+          }
+        } catch (supaErr) {
+          console.warn('[Client Supabase Pricing Error]:', supaErr);
+        }
+      }
+
+      return DEFAULT_PRICING_PLANS;
+    },
+    ['public-pricing-plans'],
+    { revalidate: 300, tags: ['public-pricing'] }
+  )
+);
 
 /**
  * Retrieves public page image & layout settings for the Engagement Models page.
  */
 export async function getPublicPricingPageSettings(): Promise<PublicPricingPageSettings> {
-  // 1. Primary: Direct PostgreSQL via Prisma ORM
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const page = await (db as any).pageContent.findUnique({
-      where: { pageKey: 'pricing' },
-    });
+  return getCachedPublicPricingPageSettings();
+}
 
-    if (page && page.status !== 'draft' && page.sections) {
-      const sections = typeof page.sections === 'string' ? JSON.parse(page.sections) : page.sections;
-      if (sections && sections.heroImage) {
-        const h = sections.heroImage;
-        return {
-          heroImageUrl: h.heroImageUrl !== undefined ? h.heroImageUrl : DEFAULT_PRICING_PAGE_SETTINGS.heroImageUrl,
-          heroImageAlt: h.heroImageAlt || DEFAULT_PRICING_PAGE_SETTINGS.heroImageAlt,
-          showHeroImage: h.showHeroImage === true,
-          imageWidth: h.imageWidth || DEFAULT_PRICING_PAGE_SETTINGS.imageWidth,
-          imageHeight: h.imageHeight || DEFAULT_PRICING_PAGE_SETTINGS.imageHeight,
-          imageSizeBytes: h.imageSizeBytes || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeBytes,
-          imageSizeLabel: h.imageSizeLabel || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeLabel,
-        };
+const getCachedPublicPricingPageSettings = cache(
+  safeCache(
+    async (): Promise<PublicPricingPageSettings> => {
+      // 1. Primary: Direct PostgreSQL via Prisma ORM
+      let prismaSucceeded = false;
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const page = await (db as any).pageContent.findUnique({
+          where: { pageKey: 'pricing' },
+        });
+        prismaSucceeded = true;
+
+        if (page && page.status !== 'draft' && page.sections) {
+          const sections = typeof page.sections === 'string' ? JSON.parse(page.sections) : page.sections;
+          if (sections && sections.heroImage) {
+            const h = sections.heroImage;
+            return {
+              heroImageUrl: h.heroImageUrl !== undefined ? h.heroImageUrl : DEFAULT_PRICING_PAGE_SETTINGS.heroImageUrl,
+              heroImageAlt: h.heroImageAlt || DEFAULT_PRICING_PAGE_SETTINGS.heroImageAlt,
+              showHeroImage: h.showHeroImage === true,
+              imageWidth: h.imageWidth || DEFAULT_PRICING_PAGE_SETTINGS.imageWidth,
+              imageHeight: h.imageHeight || DEFAULT_PRICING_PAGE_SETTINGS.imageHeight,
+              imageSizeBytes: h.imageSizeBytes || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeBytes,
+              imageSizeLabel: h.imageSizeLabel || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeLabel,
+            };
+          }
+        }
+      } catch (err: unknown) {
+        console.warn('[Public Pricing Page Settings Prisma Notice]:', (err as Error)?.message || err);
       }
-    }
-  } catch (err: unknown) {
-    console.warn('[Public Pricing Page Settings Prisma Notice]:', (err as Error)?.message || err);
-  }
 
-  // 2. Secondary: Supabase fallback
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await createSupabaseClient();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: page, error } = await (supabase as any)
-        .from('page_contents')
-        .select('*')
-        .eq('page_key', 'pricing')
-        .single();
+      // 2. Secondary: Supabase fallback only when Prisma failed
+      if (!prismaSucceeded && isSupabaseConfigured()) {
+        try {
+          const supabase = createPublicSupabaseClient();
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const { data: page, error } = await (supabase as any)
+            .from('page_contents')
+            .select('*')
+            .eq('page_key', 'pricing')
+            .single();
 
-      if (!error && page && page.status !== 'draft' && page.sections) {
-        const sections = typeof page.sections === 'string' ? JSON.parse(page.sections) : page.sections;
-        if (sections && sections.heroImage) {
-          const h = sections.heroImage;
-          return {
-            heroImageUrl: h.heroImageUrl !== undefined ? h.heroImageUrl : DEFAULT_PRICING_PAGE_SETTINGS.heroImageUrl,
-            heroImageAlt: h.heroImageAlt || DEFAULT_PRICING_PAGE_SETTINGS.heroImageAlt,
-            showHeroImage: h.showHeroImage === true,
-            imageWidth: h.imageWidth || DEFAULT_PRICING_PAGE_SETTINGS.imageWidth,
-            imageHeight: h.imageHeight || DEFAULT_PRICING_PAGE_SETTINGS.imageHeight,
-            imageSizeBytes: h.imageSizeBytes || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeBytes,
-            imageSizeLabel: h.imageSizeLabel || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeLabel,
-          };
+          if (!error && page && page.status !== 'draft' && page.sections) {
+            const sections = typeof page.sections === 'string' ? JSON.parse(page.sections) : page.sections;
+            if (sections && sections.heroImage) {
+              const h = sections.heroImage;
+              return {
+                heroImageUrl: h.heroImageUrl !== undefined ? h.heroImageUrl : DEFAULT_PRICING_PAGE_SETTINGS.heroImageUrl,
+                heroImageAlt: h.heroImageAlt || DEFAULT_PRICING_PAGE_SETTINGS.heroImageAlt,
+                showHeroImage: h.showHeroImage === true,
+                imageWidth: h.imageWidth || DEFAULT_PRICING_PAGE_SETTINGS.imageWidth,
+                imageHeight: h.imageHeight || DEFAULT_PRICING_PAGE_SETTINGS.imageHeight,
+                imageSizeBytes: h.imageSizeBytes || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeBytes,
+                imageSizeLabel: h.imageSizeLabel || DEFAULT_PRICING_PAGE_SETTINGS.imageSizeLabel,
+              };
+            }
+          }
+        } catch (supaErr) {
+          console.warn('[Public Pricing Page Settings Supabase Error]:', supaErr);
         }
       }
-    } catch (supaErr) {
-      console.warn('[Public Pricing Page Settings Supabase Error]:', supaErr);
-    }
-  }
 
-  return DEFAULT_PRICING_PAGE_SETTINGS;
-}
+      return DEFAULT_PRICING_PAGE_SETTINGS;
+    },
+    ['public-pricing-page-settings'],
+    { revalidate: 300, tags: ['public-pricing', 'page-content'] }
+  )
+);
 
 const DEFAULT_CLIENT_LOGOS = [
   { id: 'acme', name: 'ACME CORP', iconKey: 'acme', imageUrl: null },
@@ -1760,11 +1810,15 @@ async function fetchPublicComplianceSettings(): Promise<PublicComplianceSettings
   return DEFAULT_COMPLIANCE_SETTINGS;
 }
 
-export async function getPublicComplianceSettings(): Promise<PublicComplianceSettings> {
-  return safeCache(
+const getCachedPublicComplianceSettings = cache(
+  safeCache(
     fetchPublicComplianceSettings,
     ['public-compliance-settings'],
     { revalidate: 300, tags: ['compliance-settings'] }
-  )();
+  )
+);
+
+export async function getPublicComplianceSettings(): Promise<PublicComplianceSettings> {
+  return getCachedPublicComplianceSettings();
 }
 

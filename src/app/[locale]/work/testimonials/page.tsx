@@ -14,7 +14,11 @@ import {
 
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export const revalidate = 300;
 
 interface TestimonialsPageProps {
   params: Promise<{ locale: string }>;

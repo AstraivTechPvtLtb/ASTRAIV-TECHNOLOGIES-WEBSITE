@@ -3,7 +3,9 @@
  * @description [CONTROLLER] Fetches published versioned legal documents (Privacy, Terms) from the database with seamless canonical fallback.
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
+import { safeCache } from '@/lib/cache';
 
 export interface LegalSection {
   icon?: string;
@@ -157,7 +159,7 @@ const CANONICAL_FALLBACK_TERMS: PublishedLegalDocument = {
   publishedAt: new Date('2026-09-01T00:00:00Z'),
 };
 
-export async function getPublishedLegalDocument(slug: 'privacy' | 'terms'): Promise<PublishedLegalDocument> {
+async function fetchPublishedLegalDocument(slug: 'privacy' | 'terms'): Promise<PublishedLegalDocument> {
   const fallback = slug === 'privacy' ? CANONICAL_FALLBACK_PRIVACY : CANONICAL_FALLBACK_TERMS;
 
   try {
@@ -234,3 +236,11 @@ export async function getPublishedLegalDocument(slug: 'privacy' | 'terms'): Prom
 
   return fallback;
 }
+
+export const getPublishedLegalDocument = cache(async (slug: 'privacy' | 'terms'): Promise<PublishedLegalDocument> => {
+  return safeCache(
+    () => fetchPublishedLegalDocument(slug),
+    ['published-legal-document', slug],
+    { revalidate: 3600, tags: ['legal-documents', `legal-${slug}`] }
+  )();
+});

@@ -57,10 +57,10 @@ export function CircuitBackground() {
     const primaryColor = isDark ? '#3B82F6' : '#4F46E5'; // Supporting Tech Blue (Dark) / Tech Indigo (Light)
     const accentColor = isDark ? '#2563EB' : '#0284C7';  // Royal Blue (Dark) / Tech Sapphire Blue (Light)
 
-    // Fit canvas to parent hero section with High-DPI support
+    // Fit canvas to parent hero section with High-DPI support (capped at 1.5 for smoother frame budgets)
     const resizeCanvas = () => {
       const heroEl = canvas.closest('section') || canvas.parentElement;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = heroEl?.clientWidth || window.innerWidth;
       const height = heroEl?.clientHeight || window.innerHeight;
 
@@ -172,19 +172,35 @@ export function CircuitBackground() {
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 
-    // Direct listener on canvas to capture exact 3D-unprojected offsetX and offsetY
-    const handleCanvasMouseMove = (e: MouseEvent) => {
-      mouseRef.current.x = e.offsetX;
-      mouseRef.current.y = e.offsetY;
-    };
-    canvas.addEventListener('mousemove', handleCanvasMouseMove);
-
     // Handle mouse events strictly within the hero bounds
     const heroSection = canvas.closest('section') || canvas.parentElement;
+    let idlePulseInterval: ReturnType<typeof setInterval> | null = null;
+
+    const startIdlePulse = () => {
+      if (idlePulseInterval || isTouchDevice || prefersReducedMotion) return;
+      idlePulseInterval = setInterval(() => {
+        if (
+          isVisible &&
+          !document.hidden &&
+          mouseRef.current.isHovering &&
+          mouseRef.current.x !== -9999
+        ) {
+          spawnPath(mouseRef.current.x, mouseRef.current.y);
+          startAnimationLoop();
+        }
+      }, 360);
+    };
+
+    const stopIdlePulse = () => {
+      if (idlePulseInterval) {
+        clearInterval(idlePulseInterval);
+        idlePulseInterval = null;
+      }
+    };
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!isVisible) return;
-      const heroEl = canvas.closest('section') || canvas.parentElement || canvas;
+      if (!isVisible || document.hidden) return;
+      const heroEl = heroSection || canvas;
       const rect = heroEl.getBoundingClientRect();
       const isInside =
         e.clientX >= rect.left &&
@@ -193,21 +209,16 @@ export function CircuitBackground() {
         e.clientY <= rect.bottom;
 
       if (isInside) {
-        // Query exact 3D unprojected canvas coordinates from browser layout engine
-        canvas.dispatchEvent(
-          new MouseEvent('mousemove', {
-            clientX: e.clientX,
-            clientY: e.clientY,
-            bubbles: false,
-          })
-        );
-
-        const currentX = mouseRef.current.x;
-        const currentY = mouseRef.current.y;
+        const canvasRect = canvas.getBoundingClientRect();
+        const currentX = e.clientX - canvasRect.left;
+        const currentY = e.clientY - canvasRect.top;
+        mouseRef.current.x = currentX;
+        mouseRef.current.y = currentY;
 
         if (!mouseRef.current.isHovering || lastSpawnRef.current.x === -9999) {
           mouseRef.current.isHovering = true;
           setIsHovered(true);
+          startIdlePulse();
           lastSpawnRef.current = { x: currentX, y: currentY };
           spawnPath(currentX, currentY);
         } else {
@@ -215,7 +226,7 @@ export function CircuitBackground() {
             currentX - lastSpawnRef.current.x,
             currentY - lastSpawnRef.current.y
           );
-          if (distFromLast > 18) {
+          if (distFromLast > 22) {
             spawnPath(currentX, currentY);
             lastSpawnRef.current = { x: currentX, y: currentY };
           }
@@ -228,6 +239,7 @@ export function CircuitBackground() {
           mouseRef.current.y = -9999;
           lastSpawnRef.current = { x: -9999, y: -9999 };
           setIsHovered(false);
+          stopIdlePulse();
         }
       }
     };
@@ -235,6 +247,7 @@ export function CircuitBackground() {
     const handleMouseEnter = () => {
       mouseRef.current.isHovering = true;
       setIsHovered(true);
+      startIdlePulse();
       startAnimationLoop();
     };
 
@@ -244,6 +257,7 @@ export function CircuitBackground() {
       mouseRef.current.y = -9999;
       lastSpawnRef.current = { x: -9999, y: -9999 };
       setIsHovered(false);
+      stopIdlePulse();
     };
 
     resizeCanvas();
@@ -255,22 +269,6 @@ export function CircuitBackground() {
         heroSection.addEventListener('mouseleave', handleMouseLeave);
       }
     }
-
-    // Periodically pulse a background path at the cursor if the user is hovering
-    const idlePulseInterval = setInterval(() => {
-      if (
-        isVisible &&
-        mouseRef.current.isHovering &&
-        mouseRef.current.x !== -9999 &&
-        !prefersReducedMotion
-      ) {
-        spawnPath(mouseRef.current.x, mouseRef.current.y);
-        if (Math.random() > 0.6) {
-          spawnPath(mouseRef.current.x, mouseRef.current.y);
-        }
-        startAnimationLoop();
-      }
-    }, 280);
 
     // Animation Loop
     function animate(timestamp: number) {
@@ -407,9 +405,8 @@ export function CircuitBackground() {
 
     return () => {
       stopAnimationLoop();
+      stopIdlePulse();
       observer.disconnect();
-      clearInterval(idlePulseInterval);
-      canvas.removeEventListener('mousemove', handleCanvasMouseMove);
       window.removeEventListener('resize', resizeCanvas);
       window.removeEventListener('mousemove', handleMouseMove);
       if (heroSection) {

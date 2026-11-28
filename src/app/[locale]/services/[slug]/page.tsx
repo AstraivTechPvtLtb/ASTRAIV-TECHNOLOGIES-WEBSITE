@@ -22,7 +22,7 @@ import { ROUTES } from '@/routes';
 import { BreadcrumbSchema, getServiceJsonLd, createPageMetadata } from '@/lib/seo';
 import { RECLASSIFIED_SERVICES_TO_SOLUTIONS, SLUG_ALIASES } from '@/lib/services-data';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 interface ServiceDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;

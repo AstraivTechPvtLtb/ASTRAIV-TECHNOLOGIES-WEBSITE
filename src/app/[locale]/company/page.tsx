@@ -6,7 +6,6 @@ import { Footer } from '@/views/layouts/footer';
 import { WhySection } from '@/views/sections/why-section';
 import { ProcessSection } from '@/views/sections/process-section';
 import { ContactSection } from '@/views/sections/contact-section';
-import { getPublicJobOpenings } from '@/controllers/public-data.controller';
 import { getPublicPageContent } from '@/controllers/cms.controller';
 import { renderFormattedTitle } from '@/views/sections/section-header';
 import {
@@ -30,7 +29,7 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export const revalidate = 0;
+export const revalidate = 300;
 
 interface CompanyPageProps {
   params: Promise<{ locale: string }>;
@@ -51,10 +50,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const [_jobOpenings, dynamicCompany] = await Promise.all([
-    getPublicJobOpenings(),
-    getPublicPageContent('company'),
-  ]);
+  const dynamicCompany = await getPublicPageContent('company');
 
   const sec = (dynamicCompany?.sections as Record<string, string>) || {};
   const companyHeadline = sec.headline?.trim() || sec.companyHeadline?.trim() || 'Engineering Intelligent Systems [With Architectural Rigor.]';

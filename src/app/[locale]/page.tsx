@@ -28,7 +28,7 @@ export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export const revalidate = 0;
+export const revalidate = 60;
 
 interface HomePageProps {
   params: Promise<{ locale: string }>;

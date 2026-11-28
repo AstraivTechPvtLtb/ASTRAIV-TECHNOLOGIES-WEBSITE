@@ -9,7 +9,7 @@ import { getAllSolutions } from '@/lib/solutions-data';
 import { INDUSTRIES_LIST } from '@/lib/industries-data';
 import { getPublicJobOpenings } from '@/controllers/public-data.controller';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 3600;
 
 interface SitemapPageItem {
   path: string;

@@ -54,3 +54,36 @@ export async function createClient() {
     },
   });
 }
+
+/**
+ * Creates a cookie-less Supabase client for public catalog/CMS reads so
+ * Server Components and ISR pages never opt into dynamic SSR via cookies(),
+ * and enforces a short network timeout if Supabase REST is unreachable.
+ */
+export function createPublicSupabaseClient() {
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://placeholder.supabase.co';
+  const supabaseAnonKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.placeholder';
+
+  return createServerClient<Database>(supabaseUrl, supabaseAnonKey, {
+    global: {
+      fetch: (input, init) => {
+        const timeoutSignal = AbortSignal.timeout(2500);
+        const signal = init?.signal
+          ? AbortSignal.any([init.signal, timeoutSignal])
+          : timeoutSignal;
+        return fetch(input, { ...init, signal });
+      },
+    },
+    cookies: {
+      getAll() {
+        return [];
+      },
+      setAll() {
+        // Public cookie-less read client does not write cookies
+      },
+    },
+  });
+}

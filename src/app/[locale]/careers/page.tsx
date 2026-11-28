@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { setRequestLocale } from 'next-intl/server';
 import { Metadata } from 'next';
 import { routing } from '@/i18n/routing';
@@ -10,19 +11,14 @@ import {
 } from '@/controllers/public-data.controller';
 import { createPageMetadata, BreadcrumbSchema } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export const revalidate = 300;
 
 interface CareersPageProps {
   params: Promise<{ locale: string }>;
-  searchParams?: Promise<{
-    category?: string;
-    q?: string;
-    location?: string;
-    mode?: string;
-    exp?: string;
-    page?: string;
-  }>;
 }
 
 export async function generateMetadata({ params }: CareersPageProps): Promise<Metadata> {
@@ -36,9 +32,8 @@ export async function generateMetadata({ params }: CareersPageProps): Promise<Me
   });
 }
 
-export default async function CareersPage({ params, searchParams }: CareersPageProps) {
+export default async function CareersPage({ params }: CareersPageProps) {
   const { locale } = await params;
-  const search = searchParams ? await searchParams : {};
 
   if (!(routing.locales as readonly string[]).includes(locale)) {
     notFound();
@@ -46,17 +41,12 @@ export default async function CareersPage({ params, searchParams }: CareersPageP
 
   setRequestLocale(locale);
 
-  // Fetch dynamic page content, canonical role categories, and server-paginated initial jobs
+  // Fetch dynamic page content, canonical role categories, and initial jobs page via ISR (client-side URL filters sync after mount)
   const [pageData, categories, initialJobsData] = await Promise.all([
     getPublicCareersPageContent(),
     getPublicJobCategories(),
     getPaginatedPublicJobs({
-      categorySlug: search?.category && search.category !== 'all' ? search.category : undefined,
-      query: search?.q,
-      location: search?.location && search.location !== 'all' ? search.location : undefined,
-      workMode: search?.mode && search.mode !== 'all' ? search.mode : undefined,
-      experienceLevel: search?.exp && search.exp !== 'all' ? search.exp : undefined,
-      page: search?.page ? parseInt(search.page, 10) || 1 : 1,
+      page: 1,
       limit: 5,
     }),
   ]);
@@ -108,11 +98,13 @@ export default async function CareersPage({ params, searchParams }: CareersPageP
           </div>
 
           {/* Dynamic Interactive Careers Section (Culture Cards, Optional Image, Benefits, Filterable Roles, Speculative CTA) */}
-          <CareersSection
-            content={content}
-            categories={categories}
-            initialJobsData={initialJobsData}
-          />
+          <Suspense fallback={null}>
+            <CareersSection
+              content={content}
+              categories={categories}
+              initialJobsData={initialJobsData}
+            />
+          </Suspense>
         </div>
       </main>
 

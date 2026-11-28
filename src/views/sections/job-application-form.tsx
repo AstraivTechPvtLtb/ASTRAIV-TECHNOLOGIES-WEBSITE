@@ -196,12 +196,13 @@ export function JobApplicationForm({
 
     try {
       // 2. Request staging upload session ticket from server
+      const mimeType = file.type || 'application/pdf';
       const sessionRes = await fetch('/api/applications/upload-session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           filename: file.name,
-          contentType: file.type || 'application/pdf',
+          mimeType,
           sizeBytes: file.size,
           jobId: jobId || roleSlug,
         }),
@@ -212,24 +213,29 @@ export function JobApplicationForm({
         throw new Error(errorData.error || 'Failed to initialize secure upload session.');
       }
 
-      const session = await sessionRes.json();
+      const responsePayload = await sessionRes.json();
+      const session = responsePayload?.data || responsePayload;
+      if (!session?.stagingKey || !session?.sessionToken) {
+        throw new Error('Invalid upload session response received from server.');
+      }
       setUploadProgress(50);
 
-      // 3. Upload file directly to presigned PUT URL or staging endpoint
-      if (session.uploadMethod === 'direct-put' && session.uploadUrl) {
+      // 3. Upload file directly to presigned PUT URL (R2 / Supabase) or local dev relay
+      if (session.uploadUrl && session.provider !== 'local') {
         const putRes = await fetch(session.uploadUrl, {
           method: 'PUT',
           headers: {
-            'Content-Type': file.type || 'application/pdf',
+            'Content-Type': mimeType,
+            ...(session.headers && typeof session.headers === 'object' ? session.headers : {}),
           },
           body: file,
         });
 
         if (!putRes.ok) {
-          throw new Error('Direct storage upload failed. Falling back to local upload handler.');
+          throw new Error('Direct storage upload failed. Please try again or provide a cloud resume link.');
         }
       } else {
-        // Fallback direct staging upload via API route
+        // Fallback direct staging upload via API route (local dev / testing only)
         const formData = new FormData();
         formData.append('file', file);
         formData.append('stagingKey', session.stagingKey);
@@ -252,8 +258,8 @@ export function JobApplicationForm({
         stagingKey: session.stagingKey,
         finalKey: session.finalKey,
         sessionToken: session.sessionToken,
-        uploadMethod: session.uploadMethod,
-        declaredMimeType: file.type || 'application/pdf',
+        uploadMethod: session.provider === 'local' ? 'api-relay' : 'direct-put',
+        declaredMimeType: mimeType,
       });
       setErrorMessage(null);
       if (fieldErrors.resume) {

@@ -3,8 +3,10 @@
  * @description [CONTROLLER] Business logic and data fetching for Blog posts and categories.
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
-import { isSupabaseConfigured, createClient as createSupabaseClient } from '@/lib/supabase/server';
+import { safeCache } from '@/lib/cache';
+import { isSupabaseConfigured, createPublicSupabaseClient } from '@/lib/supabase/server';
 
 export interface BlogCategory {
   id: string;
@@ -71,7 +73,7 @@ export const FALLBACK_BLOG_POSTS: BlogPost[] = INSIGHT_ARTICLES.map((article) =>
 /**
  * Fetch all published blog posts with fallback safety for production
  */
-export async function getBlogPosts(): Promise<BlogPost[]> {
+async function fetchBlogPosts(): Promise<BlogPost[]> {
   // 1. Primary: PostgreSQL / Prisma DB
   try {
     const posts = await db.blogPost.findMany({
@@ -96,47 +98,53 @@ export async function getBlogPosts(): Promise<BlogPost[]> {
     }
   }
 
-  // 2. Secondary: Supabase client fallback
-  if (isSupabaseConfigured()) {
-    try {
-      const supabase = await createSupabaseClient();
-      const { data, error } = await supabase
-        .from('blog_posts')
-        .select('*')
-        .eq('status', 'published')
-        .order('created_at', { ascending: false });
+    if (isSupabaseConfigured()) {
+      try {
+        const supabase = createPublicSupabaseClient();
+        const { data, error } = await supabase
+          .from('blog_posts')
+          .select('*')
+          .eq('status', 'published')
+          .order('created_at', { ascending: false });
 
-      if (!error && data && data.length > 0) {
-        return (data as Record<string, unknown>[]).map((p) => ({
-          id: String(p.id),
-          title: String(p.title),
-          slug: String(p.slug),
-          summary: (p.excerpt as string) || (p.title as string) || '',
-          content: (p.content as string) || '',
-          published: true,
-          featuredImage: (p.cover_image as string) || null,
-          createdAt: (p.created_at as string) || new Date().toISOString(),
-          categoryId: (p.category as string) || 'tech',
-          tags: Array.isArray(p.tags) ? (p.tags as string[]) : [],
-          readingTime: (p.reading_time as string) || '5 min read',
-          category: {
-            id: (p.category as string) || 'tech',
-            name: (p.category as string) || 'Engineering',
-            slug: ((p.category as string) || 'tech').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          },
-          author: {
-            name: (p.author_name as string) || (p.author as string) || 'Astraiv Engineering Team',
-            image: (p.author_image as string) || null,
-          },
-        }));
+        if (!error && data && data.length > 0) {
+          return (data as Record<string, unknown>[]).map((p) => ({
+            id: String(p.id),
+            title: String(p.title),
+            slug: String(p.slug),
+            summary: (p.excerpt as string) || (p.title as string) || '',
+            content: (p.content as string) || '',
+            published: true,
+            featuredImage: (p.cover_image as string) || null,
+            createdAt: (p.created_at as string) || new Date().toISOString(),
+            categoryId: (p.category as string) || 'tech',
+            tags: Array.isArray(p.tags) ? (p.tags as string[]) : [],
+            readingTime: (p.reading_time as string) || '5 min read',
+            category: {
+              id: (p.category as string) || 'tech',
+              name: (p.category as string) || 'Engineering',
+              slug: ((p.category as string) || 'tech').toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            },
+            author: {
+              name: (p.author_name as string) || (p.author as string) || 'Astraiv Engineering Team',
+              image: (p.author_image as string) || null,
+            },
+          }));
+        }
+      } catch (supaErr) {
+        console.warn('[Client Supabase Blog Notice]:', supaErr);
       }
-    } catch (supaErr) {
-      console.warn('[Client Supabase Blog Notice]:', supaErr);
     }
-  }
 
   return FALLBACK_BLOG_POSTS;
 }
+
+export const getBlogPosts = cache(
+  safeCache(fetchBlogPosts, ['public-blog-posts'], {
+    revalidate: 300,
+    tags: ['public-blog'],
+  })
+);
 
 /**
  * Fetch all blog categories with fallback safety for production
@@ -191,7 +199,7 @@ export async function getBlogPostBySlug(slug: string): Promise<BlogPost | null> 
   // Fallback to Supabase if DB errored
   if (dbError && isSupabaseConfigured()) {
     try {
-      const supabase = await createSupabaseClient();
+      const supabase = createPublicSupabaseClient();
       const { data, error } = await supabase
         .from('blog_posts')
         .select('*')

@@ -57,23 +57,53 @@ export function CodingAnimationBackground() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    let animationFrameId: number;
+    let animationFrameId: number | null = null;
     let isVisible = true;
+    let isLoopRunning = false;
 
-    // IntersectionObserver to pause rendering when scrolled away
+    const startLoop = () => {
+      if (isLoopRunning || !isVisible || document.hidden) return;
+      isLoopRunning = true;
+      lastTime = performance.now();
+      animationFrameId = requestAnimationFrame(render);
+    };
+
+    const stopLoop = () => {
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+      }
+      isLoopRunning = false;
+    };
+
+    // IntersectionObserver to truly pause RAF scheduling when scrolled away
     const observer = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
+        if (isVisible) {
+          startLoop();
+        } else {
+          stopLoop();
+        }
       },
       { rootMargin: '200px' }
     );
     observer.observe(container);
 
+    const handleVisibility = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else if (isVisible) {
+        startLoop();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
     const isDark = resolvedTheme === 'dark';
 
-    // High DPI Canvas Scaling
+    // High DPI Canvas Scaling (capped at 1.5 to reduce overdraw on HiDPI screens)
     const resizeCanvas = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || 2000;
 
@@ -148,41 +178,46 @@ export function CodingAnimationBackground() {
     let lastTime = performance.now();
 
     const render = (time: number) => {
+      if (!isVisible || document.hidden) {
+        isLoopRunning = false;
+        animationFrameId = null;
+        return;
+      }
+
       const delta = Math.min((time - lastTime) / 1000, 0.1);
       lastTime = time;
 
-      if (isVisible) {
-        const width = canvas.clientWidth || window.innerWidth;
-        const height = canvas.clientHeight || 2000;
+      const width = canvas.clientWidth || window.innerWidth;
+      const height = canvas.clientHeight || 2000;
 
-        ctx.clearRect(0, 0, width, height);
+      ctx.clearRect(0, 0, width, height);
 
-        // Render code streams
-        for (let i = 0; i < particles.length; i++) {
-          const p = particles[i];
+      // Render code streams
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
 
-          p.y -= p.speed * 40 * delta; // Drifting slowly upward
-          if (p.y < -50) {
-            p.y = height + 30;
-            p.x = Math.random() * width;
-            p.text = ENTERPRISE_CODE_SNIPPETS[Math.floor(Math.random() * ENTERPRISE_CODE_SNIPPETS.length)];
-            p.opacity = Math.random() * 0.4 + 0.3;
-          }
-
-          ctx.font = `${p.fontSize}px var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
-          ctx.fillStyle = getColor(p.colorType, p.opacity);
-          ctx.fillText(p.text, p.x, p.y);
+        p.y -= p.speed * 40 * delta; // Drifting slowly upward
+        if (p.y < -50) {
+          p.y = height + 30;
+          p.x = Math.random() * width;
+          p.text = ENTERPRISE_CODE_SNIPPETS[Math.floor(Math.random() * ENTERPRISE_CODE_SNIPPETS.length)];
+          p.opacity = Math.random() * 0.4 + 0.3;
         }
+
+        ctx.font = `${p.fontSize}px var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
+        ctx.fillStyle = getColor(p.colorType, p.opacity);
+        ctx.fillText(p.text, p.x, p.y);
       }
 
       animationFrameId = requestAnimationFrame(render);
     };
 
-    animationFrameId = requestAnimationFrame(render);
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      stopLoop();
       observer.disconnect();
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('resize', resizeCanvas);
     };
   }, [mounted, resolvedTheme]);

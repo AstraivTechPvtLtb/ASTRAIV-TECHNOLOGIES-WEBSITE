@@ -19,7 +19,7 @@ import { ArrowRight, ShieldCheck, Sparkles, Activity, MessageSquare } from 'luci
 import { ROUTES } from '@/routes';
 import { BreadcrumbSchema, getServiceJsonLd, createPageMetadata } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 interface IndustryDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;

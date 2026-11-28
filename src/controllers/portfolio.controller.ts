@@ -3,8 +3,10 @@
  * @description [CONTROLLER] Business logic for retrieving public database-backed portfolio projects and case studies.
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
-import { isSupabaseConfigured, createClient as createSupabaseClient } from '@/lib/supabase/server';
+import { safeCache } from '@/lib/cache';
+import { isSupabaseConfigured, createPublicSupabaseClient } from '@/lib/supabase/server';
 
 import {
   type PublicPortfolioProject,
@@ -16,13 +18,15 @@ export type { PublicPortfolioProject };
 /**
  * Retrieves all publicly visible portfolio projects.
  */
-export async function getPublicPortfolioProjects(): Promise<PublicPortfolioProject[]> {
+async function fetchPublicPortfolioProjects(): Promise<PublicPortfolioProject[]> {
+  let prismaSucceeded = false;
   // 1. Primary PostgreSQL lookup via Prisma ORM
   try {
     const records = await db.portfolioProject.findMany({
       where: { published: true },
       orderBy: { createdAt: 'desc' },
     });
+    prismaSucceeded = true;
 
     if (records && records.length > 0) {
       const dbProjects: PublicPortfolioProject[] = records.map((r) => {
@@ -98,10 +102,10 @@ export async function getPublicPortfolioProjects(): Promise<PublicPortfolioProje
     console.warn('[Prisma Portfolio Notice - Falling back to defaults]:', (err as Error)?.message || err);
   }
 
-  // 2. Secondary Supabase lookup if configured
-  if (isSupabaseConfigured()) {
+  // 2. Secondary Supabase lookup if Prisma failed and Supabase is configured
+  if (!prismaSucceeded && isSupabaseConfigured()) {
     try {
-      const supabase = await createSupabaseClient();
+      const supabase = createPublicSupabaseClient();
       const { data: records, error } = await supabase
         .from('projects')
         .select('*')
@@ -175,16 +179,25 @@ export async function getPublicPortfolioProjects(): Promise<PublicPortfolioProje
   return DEFAULT_PORTFOLIO_PROJECTS;
 }
 
+export const getPublicPortfolioProjects = cache(
+  safeCache(fetchPublicPortfolioProjects, ['public-portfolio-projects'], {
+    revalidate: 300,
+    tags: ['portfolio-projects', 'public-case-studies'],
+  })
+);
+
 /**
  * Retrieves a single portfolio project / case study by slug.
  */
-export async function getPublicPortfolioProjectBySlug(slug: string): Promise<PublicPortfolioProject | null> {
+export const getPublicPortfolioProjectBySlug = cache(async function getPublicPortfolioProjectBySlug(
+  slug: string
+): Promise<PublicPortfolioProject | null> {
   const cleanSlug = slug.toLowerCase().trim();
   const allProjects = await getPublicPortfolioProjects();
   const match = allProjects.find((p) => p.slug === cleanSlug || p.id === cleanSlug);
   if (match) return match;
   return DEFAULT_PORTFOLIO_PROJECTS.find((p) => p.slug === cleanSlug || p.id === cleanSlug) || null;
-}
+});
 
 /**
  * Returns all active portfolio / case study slugs for sitemaps and static generation.

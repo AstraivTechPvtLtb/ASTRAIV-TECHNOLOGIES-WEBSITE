@@ -15,7 +15,9 @@
  * 5. Zero frontend content duplication.
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
+import { safeCache } from '@/lib/cache';
 import type {
   CmsDbClient,
   DbSolutionItem,
@@ -29,7 +31,7 @@ import type {
 
 const cmsDb = db as unknown as CmsDbClient;
 
-import { isSupabaseConfigured, createClient as createSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured, createPublicSupabaseClient } from '@/lib/supabase/server';
 
 /**
  * Circuit-breaker cache: if an entity table or column does not exist in the database (e.g. CI/remote pooler),
@@ -120,7 +122,7 @@ import {
 /**
  * Retrieves all publicly approved and published services ordered by display order.
  */
-export async function getPublishedServices(): Promise<PublicServiceItem[]> {
+async function fetchPublishedServices(): Promise<PublicServiceItem[]> {
   if (disabledEntities.has('services')) {
     return DEFAULT_SERVICES.filter(
       (s) => !RECLASSIFIED_SERVICES_TO_SOLUTIONS[s.slug.toLowerCase().trim()]
@@ -184,10 +186,17 @@ export async function getPublishedServices(): Promise<PublicServiceItem[]> {
   );
 }
 
+export const getPublishedServices = cache(
+  safeCache(fetchPublishedServices, ['cms-published-services'], {
+    revalidate: 300,
+    tags: ['public-services'],
+  })
+);
+
 /**
  * Retrieves a single published service by its canonical or aliased slug.
  */
-export async function getPublishedServiceBySlug(rawSlug: string): Promise<PublicServiceItem | null> {
+async function fetchPublishedServiceBySlug(rawSlug: string): Promise<PublicServiceItem | null> {
   const canonical = normalizeServiceSlug(rawSlug);
 
   if (disabledEntities.has('services')) {
@@ -249,6 +258,15 @@ export async function getPublishedServiceBySlug(rawSlug: string): Promise<Public
   return null;
 }
 
+export const getPublishedServiceBySlug = cache(async (rawSlug: string): Promise<PublicServiceItem | null> => {
+  const canonical = normalizeServiceSlug(rawSlug);
+  return safeCache(
+    () => fetchPublishedServiceBySlug(rawSlug),
+    ['cms-published-service-by-slug', canonical],
+    { revalidate: 300, tags: ['public-services'] }
+  )();
+});
+
 /* ========================================================================== */
 /* 2. SOLUTIONS (WHAT BUSINESS PROBLEMS ASTRAIV SOLVES)                       */
 /* ========================================================================== */
@@ -256,7 +274,7 @@ export async function getPublishedServiceBySlug(rawSlug: string): Promise<Public
 /**
  * Retrieves all publicly approved and published solutions.
  */
-export async function getPublishedSolutions(): Promise<SolutionDetail[]> {
+async function fetchPublishedSolutions(): Promise<SolutionDetail[]> {
   if (disabledEntities.has('solutions')) {
     return SOLUTIONS_LIST;
   }
@@ -323,10 +341,17 @@ export async function getPublishedSolutions(): Promise<SolutionDetail[]> {
   return SOLUTIONS_LIST;
 }
 
+export const getPublishedSolutions = cache(
+  safeCache(fetchPublishedSolutions, ['cms-published-solutions'], {
+    revalidate: 300,
+    tags: ['public-solutions'],
+  })
+);
+
 /**
  * Retrieves a single published solution by slug.
  */
-export async function getPublishedSolutionBySlug(rawSlug: string): Promise<SolutionDetail | null> {
+async function fetchPublishedSolutionBySlug(rawSlug: string): Promise<SolutionDetail | null> {
   const canonical = normalizeSolutionSlug(rawSlug);
 
   if (disabledEntities.has('solutions')) {
@@ -400,6 +425,15 @@ export async function getPublishedSolutionBySlug(rawSlug: string): Promise<Solut
   return getStaticSolutionBySlug(canonical) || null;
 }
 
+export const getPublishedSolutionBySlug = cache(async (rawSlug: string): Promise<SolutionDetail | null> => {
+  const canonical = normalizeSolutionSlug(rawSlug);
+  return safeCache(
+    () => fetchPublishedSolutionBySlug(rawSlug),
+    ['cms-published-solution-by-slug', canonical],
+    { revalidate: 300, tags: ['public-solutions'] }
+  )();
+});
+
 /* ========================================================================== */
 /* 3. INDUSTRIES (DOMAIN VERTICALS)                                            */
 /* ========================================================================== */
@@ -407,7 +441,7 @@ export async function getPublishedSolutionBySlug(rawSlug: string): Promise<Solut
 /**
  * Retrieves all published industries.
  */
-export async function getPublishedIndustries(): Promise<IndustryDetail[]> {
+async function fetchPublishedIndustries(): Promise<IndustryDetail[]> {
   if (disabledEntities.has('industries')) {
     return INDUSTRIES_LIST;
   }
@@ -450,10 +484,17 @@ export async function getPublishedIndustries(): Promise<IndustryDetail[]> {
   return INDUSTRIES_LIST;
 }
 
+export const getPublishedIndustries = cache(
+  safeCache(fetchPublishedIndustries, ['cms-published-industries'], {
+    revalidate: 300,
+    tags: ['public-industries'],
+  })
+);
+
 /**
  * Retrieves a single published industry by slug.
  */
-export async function getPublishedIndustryBySlug(rawSlug: string): Promise<IndustryDetail | null> {
+async function fetchPublishedIndustryBySlug(rawSlug: string): Promise<IndustryDetail | null> {
   const canonical = normalizeIndustrySlug(rawSlug);
 
   if (disabledEntities.has('industries')) {
@@ -496,6 +537,15 @@ export async function getPublishedIndustryBySlug(rawSlug: string): Promise<Indus
   return getStaticIndustryBySlug(canonical) || null;
 }
 
+export const getPublishedIndustryBySlug = cache(async (rawSlug: string): Promise<IndustryDetail | null> => {
+  const canonical = normalizeIndustrySlug(rawSlug);
+  return safeCache(
+    () => fetchPublishedIndustryBySlug(rawSlug),
+    ['cms-published-industry-by-slug', canonical],
+    { revalidate: 300, tags: ['public-industries'] }
+  )();
+});
+
 /* ========================================================================== */
 /* 4. TECHNOLOGIES (PRODUCTION PRIMITIVES)                                    */
 /* ========================================================================== */
@@ -503,7 +553,7 @@ export async function getPublishedIndustryBySlug(rawSlug: string): Promise<Indus
 /**
  * Retrieves all published technologies grouped or ordered by display order.
  */
-export async function getPublishedTechnologies(): Promise<CmsTechnology[]> {
+async function fetchPublishedTechnologies(): Promise<CmsTechnology[]> {
   if (disabledEntities.has('technologies')) {
     return [];
   }
@@ -537,6 +587,13 @@ export async function getPublishedTechnologies(): Promise<CmsTechnology[]> {
   return [];
 }
 
+export const getPublishedTechnologies = cache(
+  safeCache(fetchPublishedTechnologies, ['cms-published-technologies'], {
+    revalidate: 300,
+    tags: ['public-technologies'],
+  })
+);
+
 /* ========================================================================== */
 /* 5. CASE STUDIES (PRODUCTION PROOF)                                         */
 /* ========================================================================== */
@@ -544,7 +601,7 @@ export async function getPublishedTechnologies(): Promise<CmsTechnology[]> {
 /**
  * Retrieves all published case studies / portfolio projects.
  */
-export async function getPublishedCaseStudies(): Promise<PublicPortfolioProject[]> {
+async function fetchPublishedCaseStudies(): Promise<PublicPortfolioProject[]> {
   if (disabledEntities.has('caseStudies')) {
     return DEFAULT_PORTFOLIO_PROJECTS;
   }
@@ -607,10 +664,17 @@ export async function getPublishedCaseStudies(): Promise<PublicPortfolioProject[
   return DEFAULT_PORTFOLIO_PROJECTS;
 }
 
+export const getPublishedCaseStudies = cache(
+  safeCache(fetchPublishedCaseStudies, ['cms-published-case-studies'], {
+    revalidate: 300,
+    tags: ['public-case-studies', 'portfolio-projects'],
+  })
+);
+
 /**
  * Retrieves a single published case study by slug.
  */
-export async function getPublishedCaseStudyBySlug(slug: string): Promise<PublicPortfolioProject | null> {
+async function fetchPublishedCaseStudyBySlug(slug: string): Promise<PublicPortfolioProject | null> {
   if (disabledEntities.has('caseStudies')) {
     const defaultMatch = DEFAULT_PORTFOLIO_PROJECTS.find((d) => d.slug === slug);
     return defaultMatch || null;
@@ -669,6 +733,14 @@ export async function getPublishedCaseStudyBySlug(slug: string): Promise<PublicP
   return defaultMatch || null;
 }
 
+export const getPublishedCaseStudyBySlug = cache(async (slug: string): Promise<PublicPortfolioProject | null> => {
+  return safeCache(
+    () => fetchPublishedCaseStudyBySlug(slug),
+    ['cms-published-case-study-by-slug', slug.toLowerCase().trim()],
+    { revalidate: 300, tags: ['public-case-studies', 'portfolio-projects'] }
+  )();
+});
+
 /* ========================================================================== */
 /* 6. ARTICLES & INSIGHTS                                                     */
 /* ========================================================================== */
@@ -676,7 +748,7 @@ export async function getPublishedCaseStudyBySlug(slug: string): Promise<PublicP
 /**
  * Retrieves all published insights / blog posts.
  */
-export async function getPublishedArticles(): Promise<InsightArticle[]> {
+async function fetchPublishedArticles(): Promise<InsightArticle[]> {
   if (disabledEntities.has('blogPosts')) {
     return INSIGHT_ARTICLES;
   }
@@ -729,10 +801,17 @@ export async function getPublishedArticles(): Promise<InsightArticle[]> {
   return INSIGHT_ARTICLES;
 }
 
+export const getPublishedArticles = cache(
+  safeCache(fetchPublishedArticles, ['cms-published-articles'], {
+    revalidate: 300,
+    tags: ['public-blog'],
+  })
+);
+
 /**
  * Retrieves a single published article by slug.
  */
-export async function getPublishedArticleBySlug(slug: string): Promise<InsightArticle | null> {
+async function fetchPublishedArticleBySlug(slug: string): Promise<InsightArticle | null> {
   if (disabledEntities.has('blogPosts')) {
     return getStaticInsightArticleBySlug(slug) || null;
   }
@@ -783,6 +862,14 @@ export async function getPublishedArticleBySlug(slug: string): Promise<InsightAr
   return getStaticInsightArticleBySlug(slug) || null;
 }
 
+export const getPublishedArticleBySlug = cache(async (slug: string): Promise<InsightArticle | null> => {
+  return safeCache(
+    () => fetchPublishedArticleBySlug(slug),
+    ['cms-published-article-by-slug', slug.toLowerCase().trim()],
+    { revalidate: 300, tags: ['public-blog'] }
+  )();
+});
+
 /* ========================================================================== */
 /* 7. AWARDS & ACCLAIM                                                        */
 /* ========================================================================== */
@@ -790,7 +877,7 @@ export async function getPublishedArticleBySlug(slug: string): Promise<InsightAr
 /**
  * Retrieves all verified and published awards/certifications.
  */
-export async function getPublishedAwards(): Promise<CmsAward[]> {
+async function fetchPublishedAwards(): Promise<CmsAward[]> {
   if (disabledEntities.has('awards')) {
     return RAW_ACCOLADES_DATA.map((a, idx) => ({
       ...a,
@@ -842,6 +929,13 @@ export async function getPublishedAwards(): Promise<CmsAward[]> {
   }));
 }
 
+export const getPublishedAwards = cache(
+  safeCache(fetchPublishedAwards, ['cms-published-awards'], {
+    revalidate: 300,
+    tags: ['public-awards'],
+  })
+);
+
 /* ========================================================================== */
 /* 8. FREQUENTLY ASKED QUESTIONS (FAQS)                                       */
 /* ========================================================================== */
@@ -849,7 +943,7 @@ export async function getPublishedAwards(): Promise<CmsAward[]> {
 /**
  * Retrieves all published FAQs, optionally filtered by category.
  */
-export async function getPublishedFaqs(category?: string): Promise<CmsFaq[]> {
+async function fetchPublishedFaqs(category?: string): Promise<CmsFaq[]> {
   if (disabledEntities.has('faqs')) {
     const filtered = category && category !== 'all'
       ? CANONICAL_FAQS.filter((f) => f.category === category)
@@ -904,6 +998,14 @@ export async function getPublishedFaqs(category?: string): Promise<CmsFaq[]> {
     orderIndex: idx + 1,
   }));
 }
+
+export const getPublishedFaqs = cache(async (category?: string): Promise<CmsFaq[]> => {
+  return safeCache(
+    () => fetchPublishedFaqs(category),
+    ['cms-published-faqs', category || 'all'],
+    { revalidate: 300, tags: ['public-faqs'] }
+  )();
+});
 
 /* ========================================================================== */
 /* 9. BIDIRECTIONAL RELATIONAL CONTEXT RESOLVERS                              */
@@ -1149,13 +1251,15 @@ export interface PublicPageContent {
   status: string;
 }
 
-export async function getPublicPageContent(pageKey: string): Promise<PublicPageContent | null> {
+async function fetchPublicPageContent(pageKey: string): Promise<PublicPageContent | null> {
+  let prismaSucceeded = false;
   // Tier 1: Prisma ORM (direct or pooled PostgreSQL connection with verified CA)
   if (!disabledEntities.has('page_contents')) {
     try {
       const row = await cmsDb.pageContent.findUnique({
         where: { pageKey },
       });
+      prismaSucceeded = true;
 
       if (row) {
         if (row.status === 'draft') return null;
@@ -1180,10 +1284,10 @@ export async function getPublicPageContent(pageKey: string): Promise<PublicPageC
     }
   }
 
-  // Tier 2: Supabase REST API (HTTPS port 443 with Edge CDN resilience)
-  if (isSupabaseConfigured()) {
+  // Tier 2: Supabase REST API (only if Prisma failed or entity disabled)
+  if (!prismaSucceeded && isSupabaseConfigured()) {
     try {
-      const supabase = await createSupabaseClient();
+      const supabase = createPublicSupabaseClient();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: record, error } = await (supabase as any)
         .from('page_contents')
@@ -1222,4 +1326,12 @@ export async function getPublicPageContent(pageKey: string): Promise<PublicPageC
   // Tier 3: Return null safely to allow page-level static/locale messages fallback
   return null;
 }
+
+export const getPublicPageContent = cache(async (pageKey: string): Promise<PublicPageContent | null> => {
+  return safeCache(
+    () => fetchPublicPageContent(pageKey),
+    ['public-page-content', pageKey],
+    { revalidate: 300, tags: ['page-content', `page-${pageKey}`] }
+  )();
+});
 

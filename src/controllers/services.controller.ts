@@ -4,8 +4,9 @@
  * SERVICES = WHAT ASTRAIV DOES (Engineering disciplines & capabilities).
  */
 
+import { cache } from 'react';
 import { db } from '@/models/db';
-import { isSupabaseConfigured, createClient as createSupabaseClient } from '@/lib/supabase/server';
+import { isSupabaseConfigured, createPublicSupabaseClient } from '@/lib/supabase/server';
 import {
   type PublicServiceItem,
   DEFAULT_SERVICES,
@@ -22,11 +23,13 @@ export type { PublicServiceItem };
  * Retrieves all publicly active services sorted by display order.
  */
 async function fetchPublicActiveServices(): Promise<PublicServiceItem[]> {
+  let prismaSucceeded = false;
   try {
     const records = await db.serviceItem.findMany({
       where: { active: true },
       orderBy: { orderIndex: 'asc' },
     });
+    prismaSucceeded = true;
 
     if (records && records.length > 0) {
       // Filter out reclassified items from services catalog so only WHAT ASTRAIV DOES is shown
@@ -75,9 +78,9 @@ async function fetchPublicActiveServices(): Promise<PublicServiceItem[]> {
     }
   }
 
-  if (isSupabaseConfigured()) {
+  if (!prismaSucceeded && isSupabaseConfigured()) {
     try {
-      const supabase = await createSupabaseClient();
+      const supabase = createPublicSupabaseClient();
       const { data: records, error } = await supabase
         .from('services')
         .select('*')
@@ -131,16 +134,17 @@ async function fetchPublicActiveServices(): Promise<PublicServiceItem[]> {
   return DEFAULT_SERVICES;
 }
 
-export const getPublicActiveServices = safeCache(
-  fetchPublicActiveServices,
-  ['public-active-services'],
-  { revalidate: 300, tags: ['public-services'] }
+export const getPublicActiveServices = cache(
+  safeCache(fetchPublicActiveServices, ['public-active-services'], {
+    revalidate: 300,
+    tags: ['public-services'],
+  })
 );
 
 /**
  * Retrieves a single service by slug if active.
  */
-export async function getPublicServiceBySlug(slug: string): Promise<PublicServiceItem | null> {
+async function fetchPublicServiceBySlug(slug: string): Promise<PublicServiceItem | null> {
   const rawCleanSlug = slug.toLowerCase().trim();
   const cleanSlug = SLUG_ALIASES[rawCleanSlug] || rawCleanSlug;
 
@@ -172,6 +176,14 @@ export async function getPublicServiceBySlug(slug: string): Promise<PublicServic
 
   return DEFAULT_SERVICES.find((s) => s.slug === cleanSlug) || null;
 }
+
+export const getPublicServiceBySlug = cache(async (slug: string): Promise<PublicServiceItem | null> => {
+  return safeCache(
+    () => fetchPublicServiceBySlug(slug),
+    ['public-service-by-slug', slug.toLowerCase().trim()],
+    { revalidate: 300, tags: ['public-services'] }
+  )();
+});
 
 /**
  * Retrieves all active service slugs for static routing or sitemaps.

@@ -34,7 +34,7 @@ import { ROUTES } from '@/routes';
 import { ServiceIcon } from '@/views/ui/service-icon';
 import { BreadcrumbSchema, createPageMetadata } from '@/lib/seo';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 300;
 
 interface CaseStudyDetailPageProps {
   params: Promise<{ locale: string; slug: string }>;
